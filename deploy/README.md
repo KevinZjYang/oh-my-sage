@@ -106,32 +106,6 @@ curl -s http://<服务器 IP>:3790/healthz   # {"ok":true,...} 即启动成功
 
 网络要求：容器需能访问局域网内的米家网关（WebSocket），并能访问公网 `miot-spec.org`（校验设备能力时拉取 MIOT Spec）。普通端口映射即可，无需 `network_mode: host`。
 
-### 网页版 PWA 安装（需要 HTTPS）
-
-浏览器规定只有 **HTTPS（或 localhost）** 才是安全上下文：Service Worker 才会注册、PWA 才能安装。通过局域网 `http://<NAS IP>:3000` 访问时，Chrome/Edge 会显示「无法安装此应用」——这不是应用缺陷，任何 PWA 在 HTTP 下都无法安装。
-
-用叠加配置给网页版套一层 Caddy HTTPS 反代（不影响 MCP 与原有端口）：
-
-```bash
-cd deploy
-# 1. 编辑 docker-compose.https.yml，把 SITE_ADDRESS 的 <NAS IP> 换成真实地址，例如 https://192.168.0.10:8443
-# 2. 叠加启动（基础 compose + HTTPS 叠加文件）
-docker compose -f docker-compose.yml -f docker-compose.https.yml up -d
-# 3. 导出 Caddy 根证书（设备只需安装一次）
-docker compose exec caddy cat /data/caddy/pki/authorities/local/root.crt > caddy-root.crt
-```
-
-然后把 `caddy-root.crt` 拷到手机/电脑安装为受信任的根证书：
-
-- **Android**：设置 → 安全 → 加密与凭据 → 安装证书 → CA 证书 → 选择 `caddy-root.crt`（不同机型菜单名略有差异）
-- **Windows**：双击 `caddy-root.crt` → 安装证书 → 本地计算机 → 受信任的根证书颁发机构
-- **macOS**：钥匙串访问导入后，双击证书 → 信任 → 始终信任
-- **iOS**：把文件 AirDrop/邮件到手机 → 设置 → 通用 → VPN与设备管理 安装描述文件 → 设置 → 通用 → 关于本机 → 证书信任设置 里打开完全信任
-
-安装后访问 `https://<NAS IP>:8443`：地址栏出现安装图标（电脑）或 Chrome 菜单里「安装应用」可用（手机），安装后以独立窗口启动。
-
-有公网域名时可以不装证书：把 `SITE_ADDRESS` 写成域名（如 `https://sage.example.com`），在 Caddyfile 中删掉 `tls internal` 一行，Caddy 会自动申请 Let's Encrypt 证书（需 NAS 的 80/443 可被 ACME 验证）。
-
 ---
 
 ## 客户端配置
