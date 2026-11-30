@@ -165,7 +165,19 @@ export default function Chat({
                 signal: abortController.signal,
             });
 
-            if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
+            if (!response.ok) {
+                // 服务端 500 的响应体带真实原因（如会话目录不可写），直接展示给用户
+                let serverError = '';
+                try {
+                    const data = await response.json();
+                    if (typeof data?.error === 'string') serverError = data.error;
+                } catch (readError) {
+                    // 用户点「停止」时读响应体会抛 AbortError，交给外层按中止处理
+                    if (readError instanceof Error && readError.name === 'AbortError') throw readError;
+                    // 其他情况（非 JSON 响应）回退到状态码
+                }
+                throw new Error(serverError || `HTTP error! status: ${response.status}`);
+            }
 
             const reader = response.body?.getReader();
             if (!reader) throw new Error('无法读取响应流');

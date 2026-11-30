@@ -77,8 +77,10 @@ export async function POST(request: NextRequest) {
 
     } catch (error) {
         console.error('Chat API error:', error);
+        // 响应体直接给人看，去掉 Error: 前缀
+        const errorMessage = error instanceof Error ? error.message : String(error);
         return new Response(
-            JSON.stringify({error: String(error)}),
+            JSON.stringify({error: errorMessage}),
             {status: 500, headers: {'Content-Type': 'application/json'}}
         );
     }

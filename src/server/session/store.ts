@@ -61,11 +61,22 @@ export class SessionStore {
     }
 
     /**
-     * 确保存储目录存在
+     * 确保存储目录存在且可写
+     *
+     * 容器里常见故障：卷属主是 root，进程以 node 运行，写会话文件时 EACCES。
+     * 原始报错只有 syscall 级别信息，这里换成带路径和修复命令的提示。
      */
     private ensureDir(): void {
-        if (!fs.existsSync(this.baseDir)) {
+        try {
             fs.mkdirSync(this.baseDir, {recursive: true});
+            fs.accessSync(this.baseDir, fs.constants.W_OK);
+        } catch (error) {
+            // 带上 errno：EROFS / ENOSPC / SELinux 拒绝都不是 chown 能解决的
+            const code = (error as NodeJS.ErrnoException)?.code ?? 'unknown';
+            throw new Error(
+                `会话目录不可写：${this.baseDir}（errno: ${code}），请确认运行用户对其有写权限` +
+                `（Docker 部署可执行 chown -R node:node ${this.baseDir}）`
+            );
         }
     }
 

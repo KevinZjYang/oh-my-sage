@@ -90,6 +90,8 @@ curl -s http://<服务器 IP>:3790/healthz   # {"ok":true,...} 即启动成功
 
 本分支的 compose 同时定义两个服务：`oh-my-sage-mcp`（Streamable HTTP `:3790`）与 `oh-my-sage-web`（网页版 `:3000`，无账号系统，勿暴露公网）。
 
+网页版的会话历史落在命名卷 `oh-my-sage-web-session`（挂到 `/app/.sessionstore`），容器以 `node` 用户运行，因此该卷的属主必须是 `node`。新卷由当前镜像创建时属主自动正确；从更早的镜像升级过来的部署如果聊天气泡提示"发送失败"，见「排障」里的会话目录条目。
+
 需要替换的值（在 `deploy/docker-compose.yml` 中）：
 
 | 值 | 说明 |
@@ -221,6 +223,16 @@ curl -s http://127.0.0.1:3790/healthz
 **服务未启动**
 
 安装脚本健康检查失败时会提示排查方法。macOS：`~/Library/Logs/oh-my-sage-mcp.log`；Linux：`journalctl --user -u oh-my-sage-mcp`；Windows：在「任务计划程序」里查看任务「oh-my-sage-mcp」的上次运行结果，或按脚本提示的命令在前台运行一次看报错；Docker：`docker compose logs oh-my-sage-mcp`。
+
+**网页版聊天提示"发送失败"，`POST /api/chat` 返回 500**
+
+看容器日志（`docker compose logs oh-my-sage-web --tail 80`）。如果看到 `会话目录不可写：/app/.sessionstore` 或 `EACCES: permission denied, open '/app/.sessionstore/...'`，说明会话卷的属主不是容器里的 `node` 用户（常见于卷由更早的镜像以 root 创建）。修复：
+
+```bash
+docker compose exec -u 0 oh-my-sage-web chown -R node:node /app/.sessionstore
+```
+
+执行后不必重启容器，下一条消息就会恢复正常。**不要删这个卷**，它保存着历史会话。
 
 **端口被占用**
 

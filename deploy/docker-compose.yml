@@ -43,6 +43,8 @@ services:
       GATEWAY_URL: "http://<网关 IP>"
     volumes:
       # 会话历史持久化，重启容器不丢
+      # 容器以 node 用户运行，卷属主必须是 node：沿用旧卷若聊天报"发送失败"，
+      # 执行 docker compose exec -u 0 oh-my-sage-web chown -R node:node /app/.sessionstore
       - oh-my-sage-web-session:/app/.sessionstore
     labels:
       com.centurylinklabs.watchtower.enable: "false"
