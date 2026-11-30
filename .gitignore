@@ -54,3 +54,6 @@ Thumbs.db
 
 # Local rule files exported by scripts/rules.mjs (contain device IDs)
 rules/
+
+# Playwright MCP µ÷ÊÔ²úÎï
+.playwright-mcp/
