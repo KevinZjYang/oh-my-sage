@@ -51,15 +51,25 @@ AI Agent 里以上都能做。网页版能读写设备和规则、改变量、�
 
 ---
 
-## 快速开始：接入 AI Agent
+## 快速开始
 
-### 准备
+先选一条路，两条可以同时用：
+
+| 你的情况 | 走哪条 |
+|------|------|
+| 只在 AI Agent 里用，用完就退 | [方式一](#方式一装进-ai-agent本机)：两条命令装 stdio MCP |
+| 想常驻、多台电脑共用，或者要在浏览器和手机上聊 | [方式二](#方式二docker-compose服务器或-nas)：一条命令起 MCP + 网页版 |
+| 只在本机常驻，不想碰 Docker | 方式一里的[「不想每次重启都输登录码」](#不想每次重启都输登录码) |
+
+### 方式一：装进 AI Agent（本机）
+
+#### 准备
 
 1. 一台米家中枢网关，在米家 App 里开启「自动化极客版」。
 2. 网关的局域网 IP：米家 App → 中枢网关（多个时选主中枢）→ 右上角「···」→「自动化极客版」，页面上能看到。同一个页面还会显示 **6 位登录码**，连接时再来取，它只能用一次。
 3. [Node.js](https://nodejs.org/) 20 或更高版本，终端里运行 `node -v` 能看到版本号即可。
 
-### 安装（两条命令）
+#### 安装（两条命令）
 
 把 `<网关 IP>` 换成你的网关 IP，在终端里依次运行：
 
@@ -100,7 +110,7 @@ npx -y skills add KevinZjYang/oh-my-sage --skill mijia-automation -g
 
 </details>
 
-### 不想每次重启都输登录码
+#### 不想每次重启都输登录码
 
 上面这种方式由 AI Agent 按需启动 MCP Server，AI Agent 一退出连接就断了。改成常驻服务后，网关只登录一次，所有 AI Agent 共用：
 
@@ -118,9 +128,9 @@ bash "$(npm root -g)/oh-my-sage-mcp/deploy/install-local.sh" -g "http://<网关 
 npx -y add-mcp http://127.0.0.1:3790/mcp -g -n oh-my-sage
 ```
 
-服务开机登录后自动运行，只对本机开放。多台电脑共用的服务器版就是下面的网页版部署——同一份 compose 里的 `oh-my-sage-mcp` 服务，连上后每台电脑运行 `npx -y add-mcp http://<服务器 IP>:3790/mcp -g -n oh-my-sage --header "Authorization: Bearer <访问密码>"`。全部参数和客户端配置见 [部署指南](deploy/README.md)。
+服务开机登录后自动运行，只对本机开放。要多台电脑共用、或者还想要网页版，走下面的[方式二](#方式二docker-compose服务器或-nas)。脚本参数和客户端配置见 [部署指南](deploy/README.md)。
 
-### 升级与卸载
+#### 升级与卸载
 
 | 用法 | 升级 | 卸载 |
 |------|------|------|
@@ -132,34 +142,84 @@ Skill 升级：`npx -y skills update mijia-automation -g`；卸载：`npx -y ski
 
 ---
 
-## 网页版（Docker）
+### 方式二：Docker Compose（服务器或 NAS）
 
-这是本 fork 的重点：镜像已经在 Docker Hub 上，服务器（群晖、TrueNAS、普通 Linux 主机都行）拉下来就能用，不需要在服务器上装 Node.js 或编译。
+一条 compose 同时起 **MCP**（`:3790`）和**网页版**（`:3000`），网关只登录一次，几台电脑和手机共用。镜像已经在 Docker Hub 上，服务器不用装 Node.js，也不用在服务器上编译——群晖、TrueNAS、普通 Linux 主机都行。
 
-### 一、起服务
+前提：这台机器能访问局域网里的网关，并且装了 Docker 与 Compose v2（`docker compose version` 能打印版本号）。
+
+#### 一、填 compose 文件
 
 ```bash
 git clone https://github.com/KevinZjYang/oh-my-sage.git
 cd oh-my-sage/deploy
-# 编辑 docker-compose.yml，把 <...> 示例值换成你的真实值
+```
+
+仓库里的 `deploy/docker-compose.yml` 就是下面这份（注释更全），直接改它的 `<...>` 即可；不想 clone 的，自己存一个 `compose.yaml` 把下面内容粘进去：
+
+```yaml
+services:
+  oh-my-sage-mcp:
+    image: kevinzjyang/oh-my-sage-mcp:latest
+    container_name: oh-my-sage-mcp
+    restart: unless-stopped
+    ports:
+      - "3790:3790"
+    environment:
+      GATEWAY_URL: "http://<网关 IP>"
+      MCP_AUTH_TOKEN: "<生成一个随机 token>"
+      MCP_HTTP_HOST: 0.0.0.0
+      MCP_HTTP_PORT: "3790"
+      MCP_ALLOWED_HOSTS: "<服务器 IP>"
+    labels:
+      com.centurylinklabs.watchtower.enable: "false"
+
+  oh-my-sage-web:
+    image: kevinzjyang/oh-my-sage-web:latest
+    container_name: oh-my-sage-web
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      LLM_BASE_URL: "https://<OpenAI 兼容接口地址>"
+      LLM_MODEL: "<模型名称>"
+      LLM_API_KEY: "<你的 API Key>"
+      GATEWAY_URL: "http://<网关 IP>"
+    volumes:
+      - oh-my-sage-web-session:/app/.sessionstore
+    labels:
+      com.centurylinklabs.watchtower.enable: "false"
+
+volumes:
+  oh-my-sage-web-session:
+```
+
+最少要改四处：`GATEWAY_URL`（两个服务各一处）、`MCP_AUTH_TOKEN`（`openssl rand -hex 32` 生成，就是下面客户端里 `Bearer` 后面那个访问密码）、`MCP_ALLOWED_HOSTS`（客户端访问服务器用的主机名或 IP，漏填会让 MCP 请求返回 403）、`LLM_BASE_URL` / `LLM_MODEL` / `LLM_API_KEY`（网页版聊天用，见[下一节](#用哪个大模型)）。
+
+**填好真实值后不要把 compose 提交到任何仓库**——里面有 API Key、网关地址和访问密码。
+
+#### 二、启动与验证
+
+```bash
 docker compose pull
 docker compose up -d
 
-curl -s http://<服务器 IP>:3790/healthz    # {"ok":true,...} 说明 MCP 起来了
+curl -s http://<服务器 IP>:3790/healthz     # {"ok":true,...} 说明 MCP 起来了
 curl -sI http://<服务器 IP>:3000 | head -1  # HTTP/1.1 200 OK 说明网页版起来了
 ```
 
-浏览器打开 `http://<服务器 IP>:3000`，输入米家登录码即可开聊。网页版的网关地址读服务端环境变量 `GATEWAY_URL`，所以界面上只需要 6 位登录码。
+- **网页版**：浏览器打开 `http://<服务器 IP>:3000`，输入米家登录码开聊。网关地址读服务端环境变量 `GATEWAY_URL`，所以界面上只要 6 位登录码。
+- **接进 AI Agent**：每台电脑运行 `npx -y add-mcp http://<服务器 IP>:3790/mcp -g -n oh-my-sage --header "Authorization: Bearer <访问密码>"`；其他客户端的写法见 [部署指南](deploy/README.md#客户端配置)。
 
-镜像目前只发布 `amd64`（x86_64）。ARM 主机（树莓派、部分 ARM 版 NAS）得在仓库根目录自己构建：`docker build -f deploy/Dockerfile.web -t oh-my-sage-web:local .`。
+镜像目前只发布 `amd64`（x86_64）。ARM 主机（树莓派、部分 ARM 版 NAS）得在仓库根目录自己构建：`docker build -f deploy/Dockerfile.web -t oh-my-sage-web:local .`。其余变量逐项含义见 [部署指南](deploy/README.md#方式三私有服务器docker)。
 
-### 二、要填的值
+---
 
-配置直接写在 `deploy/docker-compose.yml` 里，不用 `.env` 文件：替换其中的 `<...>` 占位值后 `docker compose up -d`。**填好真实值后不要把这个文件提交上去**——里面有 API Key、网关地址和访问密码。
+## 网页版
 
-最少要改四处：`GATEWAY_URL`（两个服务各一处）、`MCP_AUTH_TOKEN`（`openssl rand -hex 32` 生成）、`MCP_ALLOWED_HOSTS`（客户端访问服务器用的主机名或 IP，漏填会让 MCP 请求返回 403）、`LLM_*`（网页版聊天用，见下一节）。逐项含义与其余变量见 [部署指南](deploy/README.md#方式三私有服务器docker)。
+方式二起来之后，网页版是这样用的。
 
-### 三、作为手机 App 用
+### 作为手机 App 用
 
 网页版是个 PWA，主题和手机端布局都做好了：
 
@@ -167,7 +227,7 @@ curl -sI http://<服务器 IP>:3000 | head -1  # HTTP/1.1 200 OK 说明网页版
 - **明暗主题**：登录页角落、桌面顶栏、手机端紧凑顶栏三处都能切浅色 / 深色 / 跟随系统，选择记在浏览器里，刷新不会先闪一下暗色。
 - **手机端布局**：窄屏（< 768px）隐藏左侧栏，改成底部「对话 / 设备 / 规则 / 历史」四个 Tab，四个面板都保持挂载，切到「规则」看一眼再切回来，正在输出的回答不会断。
 
-### 四、用哪个大模型
+### 用哪个大模型
 
 网页版任何 OpenAI 兼容接口都可以，改 `LLM_*` 三个值后重启容器：
 
@@ -181,7 +241,7 @@ curl -sI http://<服务器 IP>:3000 | head -1  # HTTP/1.1 200 OK 说明网页版
 | OpenAI | `https://api.openai.com/v1` | `gpt-6.1-terra` |
 | 本地 Ollama | `http://localhost:11434/v1` | 你已拉取的模型名 |
 
-### 五、升级、备份与排障
+### 升级、备份与排障
 
 - **升级**：`docker compose pull && docker compose up -d`。镜像版本号每次构建自动 +1（见下方说明），compose 跟着 `:latest` 走就不用改文件。NAS 上 `git pull` 可能与本地改过的 compose 冲突，可以先 `git update-index --skip-worktree deploy/docker-compose.yml` 让 git 不再跟踪它。本 fork 另附 `deploy/run.sh`（拉取 + 启动 + 健康检查一条龙），里面的目录路径按你自己的部署改一下。
 - **版本号**：两个镜像各自独立计数——查自己已在 Docker Hub 上发布的最大三段式 tag，patch +1，同时推 `:<版本>` 与 `:latest`，实际版本写进 Actions 的 Summary。想固定或回滚，把 compose 里的 `:latest` 换成具体版本号。
@@ -399,7 +459,7 @@ off set 客厅吸顶灯 2/1 = false
 运行安装里的第二条命令，再重启 AI Agent。
 
 **容器起来了，浏览器打开 3000 端口是空白或 502？**
-`docker compose logs oh-my-sage-web --tail 80` 看日志。如果聊天气泡提示「发送失败」并伴随 `会话目录不可写`，按[第五节](#五升级备份与排障)的 `chown` 处理。页面能不能打开与占位值无关——占位值没替换的表现是：能打开但一问就报模型错误，或者 MCP 客户端收到 403（`MCP_ALLOWED_HOSTS` 填错）。
+`docker compose logs oh-my-sage-web --tail 80` 看日志。如果聊天气泡提示「发送失败」并伴随 `会话目录不可写`，按[升级、备份与排障](#升级备份与排障)里的 `chown` 处理。页面能不能打开与占位值无关——占位值没替换的表现是：能打开但一问就报模型错误，或者 MCP 客户端收到 403（`MCP_ALLOWED_HOSTS` 填错）。
 
 **网页版能装成 App，但断网打不开？**
 局域网是 `http://`，浏览器不在安全上下文里不注册 Service Worker，属于预期行为。想彻底离线可用得配 HTTPS 反代（自签证书也算），本项目没有内置这一段。
