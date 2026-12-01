@@ -6,6 +6,7 @@
 **用说话的方式，创建和修改米家自动化极客版规则**
 
 [![npm](https://img.shields.io/npm/v/oh-my-sage-mcp?label=npm)](https://www.npmjs.com/package/oh-my-sage-mcp)
+[![Docker](https://img.shields.io/docker/v/kevinzjyang/oh-my-sage-web?label=%E9%95%9C%E5%83%8F)](https://hub.docker.com/r/kevinzjyang/oh-my-sage-web/tags)
 [![MCP](https://img.shields.io/badge/MCP-32_tools-6366f1)](#mcp-工具列表)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5-blue)](https://www.typescriptlang.org/)
 [![License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
@@ -104,7 +105,7 @@ npx -y add-mcp http://127.0.0.1:3790/mcp -g -n oh-my-sage
 
 服务开机登录后自动运行，只对本机开放。
 
-**私有服务器 / NAS**（几台电脑共用，或者用豆包工作这类云端 AI Agent）：在服务器上用 Docker 部署，步骤见 [部署指南](deploy/README.md#方式三私有服务器docker)。镜像版本号每次构建自动 +1（当前最新为 `0.1.3`），`docker compose pull` 始终拉最新；部署好后，每台电脑运行：
+**私有服务器 / NAS**（几台电脑共用，或者用豆包工作这类云端 AI Agent）：在服务器上用 Docker 部署，步骤见 [部署指南](deploy/README.md#方式三私有服务器docker)。镜像版本号每次构建自动 +1（当前网页版 `0.1.4`，徽章与 [Docker Hub](https://hub.docker.com/r/kevinzjyang/oh-my-sage-web/tags) 上的 `latest` 为准），`docker compose pull` 始终拉最新；部署好后，每台电脑运行：
 
 ```bash
 npx -y add-mcp http://<服务器 IP>:3790/mcp -g -n oh-my-sage --header "Authorization: Bearer <访问密码>"

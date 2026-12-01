@@ -104,7 +104,7 @@ curl -s http://<服务器 IP>:3790/healthz   # {"ok":true,...} 即启动成功
 
 镜像为多阶段构建，运行阶段只装 MCP 实际引用的依赖（约 14 MB，不含 Next.js / antd 等 Web 端依赖）。`deploy/mcp-runtime-package.mjs` 扫描编译产物生成这份最小依赖清单。
 
-**镜像版本号**：不需要手改。两个镜像工作流在构建时执行 `scripts/next-image-version.mjs`——查 Docker Hub 上两个仓库已有的三段式 tag，取最大版本 patch +1（两个镜像共用同一个号，例如已发布 `0.1.2` 时下次构建 `0.1.3`），同时推 `:<版本>` 与 `:latest`，并把实际版本写进本次 Actions 运行的 Summary。想跳过自动递增（补发、回滚重打）时，手动触发工作流并在 `version` 输入框填版本号即可。手动核对下一个版本：`node scripts/next-image-version.mjs`（只读 Docker Hub，不写任何东西）。查 Docker Hub 失败时构建会直接失败，而不是退回旧版本号。
+**镜像版本号**：不需要手改。两个镜像工作流在构建时各自执行 `scripts/next-image-version.mjs --repo <自己的镜像>`——查 Docker Hub 上**本镜像**已有的三段式 tag，取最大版本 patch +1（web 与 mcp 各自独立计数，互不干扰，因此两个号可能不同），同时推 `:<版本>` 与 `:latest`，并把实际版本写进本次 Actions 运行的 Summary。想跳过自动递增（补发、回滚重打）时，手动触发工作流并在 `version` 输入框填版本号即可。手动核对下一个版本：`node scripts/next-image-version.mjs --repo oh-my-sage-web`（只读 Docker Hub，不写任何东西）。查 Docker Hub 失败时构建会直接失败，而不是退回旧版本号。
 
 网络要求：容器需能访问局域网内的米家网关（WebSocket），并能访问公网 `miot-spec.org`（校验设备能力时拉取 MIOT Spec）。普通端口映射即可，无需 `network_mode: host`。
 

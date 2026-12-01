@@ -50,8 +50,8 @@ jobs:
             version="$specified"
             echo "使用手动指定的版本：$version"
           else
-            version="$(node scripts/next-image-version.mjs --owner "${{ secrets.DOCKERHUB_USERNAME }}" --repos oh-my-sage-web,oh-my-sage-mcp)"
-            echo "按已发布的最大版本自动递增：$version"
+            version="$(node scripts/next-image-version.mjs --owner "${{ secrets.DOCKERHUB_USERNAME }}" --repo oh-my-sage-web)"
+            echo "按本镜像已发布的最大版本自动递增：$version"
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "### Web 镜像版本：\`$version\`" >> "$GITHUB_STEP_SUMMARY"
