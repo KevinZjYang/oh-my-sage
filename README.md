@@ -6,18 +6,35 @@
 **用说话的方式，创建和修改米家自动化极客版规则**
 
 [![npm](https://img.shields.io/npm/v/oh-my-sage-mcp?label=npm)](https://www.npmjs.com/package/oh-my-sage-mcp)
-[![Docker](https://img.shields.io/docker/v/kevinzjyang/oh-my-sage-web?label=%E9%95%9C%E5%83%8F)](https://hub.docker.com/r/kevinzjyang/oh-my-sage-web/tags)
+[![网页版镜像](https://img.shields.io/docker/v/kevinzjyang/oh-my-sage-web?label=%E7%BD%91%E9%A1%B5%E7%89%88%E9%95%9C%E5%83%8F)](https://hub.docker.com/r/kevinzjyang/oh-my-sage-web/tags)
+[![MCP 镜像](https://img.shields.io/docker/v/kevinzjyang/oh-my-sage-mcp?label=MCP%20%E9%95%9C%E5%83%8F)](https://hub.docker.com/r/kevinzjyang/oh-my-sage-mcp/tags)
 [![MCP](https://img.shields.io/badge/MCP-32_tools-6366f1)](#mcp-工具列表)
-[![TypeScript](https://img.shields.io/badge/TypeScript-5-blue)](https://www.typescriptlang.org/)
 [![License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
 </div>
+
+> **这是 [allocnode/oh-my-sage](https://github.com/allocnode/oh-my-sage) 的 fork。**
+> MCP Server 与上游一致，直接装 npm 上的 `oh-my-sage-mcp` 即可；这个 fork 主要加了**能 Docker 部署的网页版**——自带镜像、PWA、明暗主题和手机端布局，在自己的 NAS 上用 `docker compose up -d` 就能起。差异清单见[和上游的区别](#和上游的区别)，源码改动见 [Commits](https://github.com/KevinZjYang/oh-my-sage/commits/main)。
 
 ![网页版：一句话需求，Agent 读设备、给方案、校验后写入网关](docs/images/web-create.webp)
 
 Oh My Sage 直接连接局域网里的米家中枢网关。你说想要什么效果，它去读你家的设备和已有规则，给出方案，你确认后自动校验并写进网关，在米家 App 的极客版里立刻能看到。
 
-可以在任何支持 MCP 的 **AI Agent** 里用（腾讯 WorkBuddy、TRAE、Qoder、通义灵码、Kimi Code、Claude Code、Cursor、OpenCode、Codex 等），也可以打开**自带的网页版**直接聊天。
+可以在任何支持 MCP 的 **AI Agent** 里用（腾讯 WorkBuddy、TRAE、Qoder、通义灵码、Kimi Code、Claude Code、Cursor、OpenCode、Codex 等），也可以打开**网页版**在浏览器或手机主屏上直接聊。
+
+## 和上游的区别
+
+| 这个 fork 多出来的 | 说明 |
+|------|------|
+| **网页版 Docker 镜像** | `kevinzjyang/oh-my-sage-web`，和 MCP 镜像一起由 GitHub Actions 构建，NAS 上只需 `docker compose pull` |
+| **一条 compose 起两个服务** | `deploy/docker-compose.yml` 同时定义 MCP（`:3790`）和网页版（`:3000`），共用一份网关地址配置 |
+| **PWA** | 网页版可「添加到主屏幕」以独立窗口启动；`/api/` 请求一律不缓存，设备与规则数据始终实时 |
+| **明暗主题** | 浅色 / 深色 / 跟随系统三态，登录页、桌面顶栏和手机端都能切，刷新不闪 |
+| **手机端布局** | 窄屏改底部四 Tab（对话 / 设备 / 规则 / 历史），切换 Tab 不打断正在输出的回答 |
+| **镜像版本自动递增** | 两个镜像按改动范围分别触发构建，版本号取各自 Docker Hub 已发布的最大 patch + 1，跟随 `:latest` 即可 |
+| **采纳的修复** | 会话目录不可写时给出可操作的错误提示（不再只有一个 500）；回答正文改由流式事件送达，长回复不再整段卡住 |
+
+MCP 部分（32 个工具、校验、文本格式、自动排版）与上游完全一致，本文档里的 MCP 说明在上游同样适用。上游文档见 [allocnode/oh-my-sage](https://github.com/allocnode/oh-my-sage)。
 
 ## 它能做什么
 
@@ -30,11 +47,11 @@ Oh My Sage 直接连接局域网里的米家中枢网关。你说想要什么效
 | *「离家规则的卡片乱成一团，整理一下」* | 检查重叠和穿过卡片的连线，按连接关系重新排版 |
 | *「sleepMode 这个变量没用了，删掉」* | 先扫描全部规则，还有规则在用就拒绝，并告诉你是哪几条 |
 
-第一项网页版和 AI Agent 都能做，其余几项目前只在 AI Agent 里提供。
+AI Agent 里以上都能做。网页版能读写设备和规则、改变量、查日志、整理布局，登录也在网页里完成；**不提供**规则草稿分块上传（长规则分块组装用）、按设备反查引用、多网关切换这三项，遇到时换 AI Agent 里的 MCP 更省事。
 
 ---
 
-## 快速开始
+## 快速开始：接入 AI Agent
 
 ### 准备
 
@@ -48,11 +65,11 @@ Oh My Sage 直接连接局域网里的米家中枢网关。你说想要什么效
 
 ```bash
 npx -y add-mcp oh-my-sage-mcp -g -n oh-my-sage --env GATEWAY_URL=http://<网关 IP>
-npx -y skills add allocnode/oh-my-sage --skill mijia-automation -g
+npx -y skills add KevinZjYang/oh-my-sage --skill mijia-automation -g
 ```
 
 - 第一条把 MCP Server 加进 AI Agent 的配置，会列出你电脑上装的 AI Agent，勾选要用的那几个。
-- 第二条安装规则 Skill，AI 创建和修改规则时要参考它，同样勾选你的 AI Agent。
+- 第二条安装规则 Skill（取自本 fork 仓库），AI 创建和修改规则时要参考它，同样勾选你的 AI Agent。
 
 装完重启 AI Agent，在米家 App 里取一个新的登录码，对它说：
 
@@ -85,11 +102,9 @@ npx -y skills add allocnode/oh-my-sage --skill mijia-automation -g
 
 ### 不想每次重启都输登录码
 
-上面的方式由 AI Agent 按需启动 MCP Server，AI Agent 一退出连接就断了。改成常驻服务后，网关只登录一次，所有 AI Agent 共用。
+上面这种方式由 AI Agent 按需启动 MCP Server，AI Agent 一退出连接就断了。改成常驻服务后，网关只登录一次，所有 AI Agent 共用：
 
 ![三种部署方式：按需启动、本机常驻、私有服务器](docs/images/deploy.webp)
-
-**本机常驻**（自己一台电脑用）：
 
 ```bash
 npm install -g oh-my-sage-mcp
@@ -103,13 +118,7 @@ bash "$(npm root -g)/oh-my-sage-mcp/deploy/install-local.sh" -g "http://<网关 
 npx -y add-mcp http://127.0.0.1:3790/mcp -g -n oh-my-sage
 ```
 
-服务开机登录后自动运行，只对本机开放。
-
-**私有服务器 / NAS**（几台电脑共用，或者用豆包工作这类云端 AI Agent）：在服务器上用 Docker 部署，步骤见 [部署指南](deploy/README.md#方式三私有服务器docker)。镜像版本号每次构建自动 +1（当前网页版 `0.1.4`，徽章与 [Docker Hub](https://hub.docker.com/r/kevinzjyang/oh-my-sage-web/tags) 上的 `latest` 为准），`docker compose pull` 始终拉最新；部署好后，每台电脑运行：
-
-```bash
-npx -y add-mcp http://<服务器 IP>:3790/mcp -g -n oh-my-sage --header "Authorization: Bearer <访问密码>"
-```
+服务开机登录后自动运行，只对本机开放。多台电脑共用的服务器版就是下面的网页版部署——同一份 compose 里的 `oh-my-sage-mcp` 服务，连上后每台电脑运行 `npx -y add-mcp http://<服务器 IP>:3790/mcp -g -n oh-my-sage --header "Authorization: Bearer <访问密码>"`。全部参数和客户端配置见 [部署指南](deploy/README.md)。
 
 ### 升级与卸载
 
@@ -117,34 +126,50 @@ npx -y add-mcp http://<服务器 IP>:3790/mcp -g -n oh-my-sage --header "Authori
 |------|------|------|
 | 按需启动 | 自动，每次启动都会用 npm 上的最新版 | 删掉 AI Agent 配置里的 `oh-my-sage` |
 | 本机常驻 | `npm install -g oh-my-sage-mcp`，再运行一次安装脚本 | 安装脚本加 `-Uninstall`（Windows）或 `-u` 运行，再 `npm uninstall -g oh-my-sage-mcp` |
-| 私有服务器 | 见 [部署指南](deploy/README.md#方式三私有服务器docker) | 在 `deploy` 目录运行 `docker compose down` |
+| 服务器 compose | `docker compose pull && docker compose up -d` | 在 `deploy` 目录运行 `docker compose down` |
 
-Skill 升级：`npx -y skills update mijia-automation -g`；卸载：`npx -y skills remove mijia-automation -g`。每个版本的改动见 [Releases](https://github.com/allocnode/oh-my-sage/releases)。
+Skill 升级：`npx -y skills update mijia-automation -g`；卸载：`npx -y skills remove mijia-automation -g`。MCP 每个版本的改动见 [Releases](https://github.com/KevinZjYang/oh-my-sage/releases)。
 
-### 网页版
+---
 
-<details>
-<summary><b>不用 AI Agent，在浏览器里直接聊（需要自己的大模型 API Key）</b></summary>
+## 网页版（Docker）
 
-![网页版：Agent 读完设备后给出两个方案供选择](docs/images/web-options.webp)
+这是本 fork 的重点：镜像已经在 Docker Hub 上，服务器（群晖、TrueNAS、普通 Linux 主机都行）拉下来就能用，不需要在服务器上装 Node.js 或编译。
 
-网页版要下载仓库运行，需要 [Git](https://git-scm.com/)：
+### 一、起服务
 
 ```bash
-git clone https://github.com/allocnode/oh-my-sage.git
-cd oh-my-sage
-npm install
-cp .env.example .env    # Windows PowerShell：Copy-Item .env.example .env
+git clone https://github.com/KevinZjYang/oh-my-sage.git
+cd oh-my-sage/deploy
+# 编辑 docker-compose.yml，把 <...> 示例值换成你的真实值
+docker compose pull
+docker compose up -d
+
+curl -s http://<服务器 IP>:3790/healthz    # {"ok":true,...} 说明 MCP 起来了
+curl -sI http://<服务器 IP>:3000 | head -1  # HTTP/1.1 200 OK 说明网页版起来了
 ```
 
-编辑 `.env`，填好这四项：
+浏览器打开 `http://<服务器 IP>:3000`，输入米家登录码即可开聊。网页版的网关地址读服务端环境变量 `GATEWAY_URL`，所以界面上只需要 6 位登录码。
 
-```env
-LLM_BASE_URL=https://api.deepseek.com/v1
-LLM_MODEL=deepseek-flash
-LLM_API_KEY=<你的 API Key>
-GATEWAY_URL=http://<网关 IP>
-```
+镜像目前只发布 `amd64`（x86_64）。ARM 主机（树莓派、部分 ARM 版 NAS）得在仓库根目录自己构建：`docker build -f deploy/Dockerfile.web -t oh-my-sage-web:local .`。
+
+### 二、要填的值
+
+配置直接写在 `deploy/docker-compose.yml` 里，不用 `.env` 文件：替换其中的 `<...>` 占位值后 `docker compose up -d`。**填好真实值后不要把这个文件提交上去**——里面有 API Key、网关地址和访问密码。
+
+最少要改四处：`GATEWAY_URL`（两个服务各一处）、`MCP_AUTH_TOKEN`（`openssl rand -hex 32` 生成）、`MCP_ALLOWED_HOSTS`（客户端访问服务器用的主机名或 IP，漏填会让 MCP 请求返回 403）、`LLM_*`（网页版聊天用，见下一节）。逐项含义与其余变量见 [部署指南](deploy/README.md#方式三私有服务器docker)。
+
+### 三、作为手机 App 用
+
+网页版是个 PWA，主题和手机端布局都做好了：
+
+- **添加到主屏幕**：手机浏览器里打开后「添加到主屏幕」，之后从桌面图标以独立窗口全屏启动。局域网走的是 `http://`，浏览器在这种非安全上下文里不注册 Service Worker，所以离线打开不可用；设备、规则、聊天这些实时数据本来就不该缓存，影响只在断网时。
+- **明暗主题**：登录页角落、桌面顶栏、手机端紧凑顶栏三处都能切浅色 / 深色 / 跟随系统，选择记在浏览器里，刷新不会先闪一下暗色。
+- **手机端布局**：窄屏（< 768px）隐藏左侧栏，改成底部「对话 / 设备 / 规则 / 历史」四个 Tab，四个面板都保持挂载，切到「规则」看一眼再切回来，正在输出的回答不会断。
+
+### 四、用哪个大模型
+
+网页版任何 OpenAI 兼容接口都可以，改 `LLM_*` 三个值后重启容器：
 
 | 服务商 | `LLM_BASE_URL` | `LLM_MODEL` 示例 |
 |--------|----------------|-----------------|
@@ -156,9 +181,26 @@ GATEWAY_URL=http://<网关 IP>
 | OpenAI | `https://api.openai.com/v1` | `gpt-6.1-terra` |
 | 本地 Ollama | `http://localhost:11434/v1` | 你已拉取的模型名 |
 
-任何 OpenAI 兼容接口都可以。然后运行 `npm run dev`，浏览器打开 http://localhost:3000 ，输入登录码即可。长期使用可以 `npm run build` 后用 `npm start` 启动。更新：`git pull`、`npm install` 后重启。
+### 五、升级、备份与排障
 
-网页版没有账号系统，不要把它暴露到公网。
+- **升级**：`docker compose pull && docker compose up -d`。镜像版本号每次构建自动 +1（见下方说明），compose 跟着 `:latest` 走就不用改文件。NAS 上 `git pull` 可能与本地改过的 compose 冲突，可以先 `git update-index --skip-worktree deploy/docker-compose.yml` 让 git 不再跟踪它。本 fork 另附 `deploy/run.sh`（拉取 + 启动 + 健康检查一条龙），里面的目录路径按你自己的部署改一下。
+- **版本号**：两个镜像各自独立计数——查自己已在 Docker Hub 上发布的最大三段式 tag，patch +1，同时推 `:<版本>` 与 `:latest`，实际版本写进 Actions 的 Summary。想固定或回滚，把 compose 里的 `:latest` 换成具体版本号。
+- **备份**：聊天历史在命名卷 `oh-my-sage-web-session`（挂到 `/app/.sessionstore`）。容器以 `node` 用户运行，卷的属主要对得上；从更早的镜像升级过来如果聊天报「发送失败」，执行 `docker compose exec -u 0 oh-my-sage-web chown -R node:node /app/.sessionstore` 即可，**别删这个卷**。
+- **别暴露到公网**：网页版没有账号系统，登录码只是网关的一次性凭证，不是网页的访问控制。
+
+<details>
+<summary><b>不用镜像，直接跑源码（改代码时）</b></summary>
+
+```bash
+git clone https://github.com/KevinZjYang/oh-my-sage.git
+cd oh-my-sage
+npm install
+cp .env.example .env    # Windows PowerShell：Copy-Item .env.example .env
+# 编辑 .env，填 LLM_BASE_URL / LLM_MODEL / LLM_API_KEY / GATEWAY_URL
+npm run dev             # http://localhost:3000
+```
+
+长期使用可以 `npm run build` 后 `npm start`。开发模式下 PWA 不生成也不注册，主题和手机端布局照常。
 
 </details>
 
@@ -338,6 +380,7 @@ off set 客厅吸顶灯 2/1 = false
 
 - **只在局域网里连网关**，通信用网关自己的登录码认证和加密，不经过云端。唯一的公网请求是校验设备能力时从 `miot-spec.org` 读取设备型号的公开定义；网页版另外会把对话发给你配置的大模型接口。
 - **常驻服务监听非本机地址时必须设置访问密码**（`MCP_AUTH_TOKEN`），否则拒绝启动。
+- **网页版没有账号系统**，只在内网用，不要映射到公网。
 - **排障用的 `mijia_call_api` 只开放只读方法**，不能绕过校验写网关。
 - **删除前有检查**：变量还被规则使用时拒绝删除；删除规则时一起清理它自己的变量。
 
@@ -355,6 +398,12 @@ off set 客厅吸顶灯 2/1 = false
 **AI 说创建规则需要 Skill？**
 运行安装里的第二条命令，再重启 AI Agent。
 
+**容器起来了，浏览器打开 3000 端口是空白或 502？**
+`docker compose logs oh-my-sage-web --tail 80` 看日志。如果聊天气泡提示「发送失败」并伴随 `会话目录不可写`，按[第五节](#五升级备份与排障)的 `chown` 处理。页面能不能打开与占位值无关——占位值没替换的表现是：能打开但一问就报模型错误，或者 MCP 客户端收到 403（`MCP_ALLOWED_HOSTS` 填错）。
+
+**网页版能装成 App，但断网打不开？**
+局域网是 `http://`，浏览器不在安全上下文里不注册 Service Worker，属于预期行为。想彻底离线可用得配 HTTPS 反代（自签证书也算），本项目没有内置这一段。
+
 ---
 
 ## 参与贡献
@@ -366,15 +415,16 @@ off set 客厅吸顶灯 2/1 = false
 src/core/     共用核心：网关客户端、工具、校验、排版
 src/mcp/      MCP Server（stdio / Streamable HTTP）
 src/app/ src/components/ src/server/  网页版
-deploy/       常驻服务脚本与 Docker，见 deploy/README.md
+deploy/       常驻服务脚本、网页版镜像与 compose，见 deploy/README.md
+.github/workflows/   CI、发版与两个镜像的自动构建
 ```
 
-更多文档：[部署指南](deploy/README.md) · [规则文本格式](docs/rule-text-format.md) · [网关参考](ref/GUIDE.md)
+更多文档：[部署指南](deploy/README.md) · [规则文本格式](docs/rule-text-format.md) · [网关参考](ref/GUIDE.md) · [Release 记录](https://github.com/KevinZjYang/oh-my-sage/releases)
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE)。本项目是 [allocnode/oh-my-sage](https://github.com/allocnode/oh-my-sage) 的 fork，同样以 MIT 发布。
 
 ## 致谢
 
-[Vercel AI SDK](https://sdk.vercel.ai/) · [Next.js](https://nextjs.org/) · [Ant Design](https://ant.design/) · [Model Context Protocol](https://modelcontextprotocol.io/)
+[Vercel AI SDK](https://sdk.vercel.ai/) · [Next.js](https://nextjs.org/) · [Ant Design](https://ant.design/) · [Model Context Protocol](https://modelcontextprotocol.io/) · 上游作者 [allocnode](https://github.com/allocnode)
