@@ -104,7 +104,7 @@ npx -y add-mcp http://127.0.0.1:3790/mcp -g -n oh-my-sage
 
 服务开机登录后自动运行，只对本机开放。
 
-**私有服务器 / NAS**（几台电脑共用，或者用豆包工作这类云端 AI Agent）：在服务器上用 Docker 部署，步骤见 [部署指南](deploy/README.md#方式三私有服务器docker)。部署好后，每台电脑运行：
+**私有服务器 / NAS**（几台电脑共用，或者用豆包工作这类云端 AI Agent）：在服务器上用 Docker 部署，步骤见 [部署指南](deploy/README.md#方式三私有服务器docker)。镜像版本号每次构建自动 +1（当前最新为 `0.1.3`），`docker compose pull` 始终拉最新；部署好后，每台电脑运行：
 
 ```bash
 npx -y add-mcp http://<服务器 IP>:3790/mcp -g -n oh-my-sage --header "Authorization: Bearer <访问密码>"

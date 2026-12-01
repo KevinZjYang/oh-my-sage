@@ -10,6 +10,8 @@ on:
     branches: [main]
     tags: ['v*']
     paths:
+      - '.github/workflows/docker-images-mcp.yml'
+      - 'scripts/next-image-version.mjs'
       - 'Dockerfile'
       - 'tsconfig.mcp.json'
       - 'src/core/**'
@@ -18,10 +20,11 @@ on:
       - 'package.json'
       - 'package-lock.json'
   workflow_dispatch:
-
-env:
-  # 镜像版本号，与 docker-images-web.yml、compose 里 image 的 tag 保持一致
-  IMAGE_VERSION: 0.1.2
+    inputs:
+      version:
+        description: '指定镜像版本（留空 = 按 Docker Hub 已发布的最大版本 patch +1）'
+        required: false
+        type: string
 
 concurrency:
   group: docker-images-mcp-${{ github.ref }}
@@ -36,6 +39,21 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+
+      - name: 解析镜像版本
+        id: version
+        run: |
+          set -euo pipefail
+          specified="${{ github.event.inputs.version }}"
+          if [ -n "$specified" ]; then
+            version="$specified"
+            echo "使用手动指定的版本：$version"
+          else
+            version="$(node scripts/next-image-version.mjs --owner "${{ secrets.DOCKERHUB_USERNAME }}" --repos oh-my-sage-web,oh-my-sage-mcp)"
+            echo "按已发布的最大版本自动递增：$version"
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "### MCP 镜像版本：\`$version\`" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4
@@ -53,5 +71,5 @@ jobs:
           file: Dockerfile
           push: true
           tags: |
-            ${{ secrets.DOCKERHUB_USERNAME }}/oh-my-sage-mcp:${{ env.IMAGE_VERSION }}
+            ${{ secrets.DOCKERHUB_USERNAME }}/oh-my-sage-mcp:${{ steps.version.outputs.version }}
             ${{ secrets.DOCKERHUB_USERNAME }}/oh-my-sage-mcp:latest
