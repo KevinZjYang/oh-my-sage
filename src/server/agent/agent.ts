@@ -17,9 +17,14 @@ import {formatSkillCatalogForPrompt} from '../skills/loader';
  */
 export type AgentOutput =
     | { type: 'text'; content: string }
+    /** 仅兼容旧客户端：新代码不再把正文伪装成 thinking 下发 */
     | { type: 'thinking'; content: string }
-    | { type: 'tool_start'; tool: string; args: any }
-    | { type: 'tool_result'; tool: string; result: any }
+    /**
+     * toolCallId 必须下发：模型并行发起多个工具调用时，客户端只能靠它把
+     * result 配对回正确的 tool，按到达顺序配对会错配 args 与 result
+     */
+    | { type: 'tool_start'; toolCallId: string; tool: string; args: any }
+    | { type: 'tool_result'; toolCallId: string; tool: string; result: any }
     | { type: 'waiting_input'; question?: string; options?: string[] }
     | { type: 'complete'; message?: string }
     | { type: 'error'; error: string };
@@ -293,10 +298,11 @@ export class Agent {
 
     /**
      * 保存助手消息到 Session
+     *
+     * 不再写入 thinking：它过去存的是 fullText 的副本，正文已由 content 承载
      */
     private async saveAssistantMessage(
         content: string,
-        thinking: string,
         toolCalls: ToolCall[]
     ): Promise<void> {
         if (!this.sessionId) return;
@@ -306,7 +312,6 @@ export class Agent {
                 role: 'assistant',
                 content,
                 timestamp: new Date().toISOString(),
-                thinking: thinking || undefined,
                 toolCalls: toolCalls.length > 0 ? toolCalls : undefined,
             });
         } catch (error) {
@@ -355,7 +360,6 @@ export class Agent {
 
             // 处理流式输出
             let fullText = '';
-            let thinkingText = '';
             const toolCalls: ToolCall[] = [];
             let needsUserInput = false;
             let waitingQuestion: string | undefined;
@@ -368,10 +372,10 @@ export class Agent {
             for await (const chunk of result.fullStream) {
                 switch (chunk.type) {
                     case 'text-delta':
-                        // 文本输出（思考过程）
+                        // 正文边产生边下发：前端据此实时渲染回答气泡，
+                        // 不再依赖流末尾那条 complete（丢了就整轮没有文字）
                         fullText += chunk.textDelta;
-                        thinkingText += chunk.textDelta;
-                        yield {type: 'thinking', content: chunk.textDelta};
+                        yield {type: 'text', content: chunk.textDelta};
                         break;
 
                     case 'tool-call':
@@ -382,6 +386,7 @@ export class Agent {
                         });
                         yield {
                             type: 'tool_start',
+                            toolCallId: chunk.toolCallId,
                             tool: chunk.toolName,
                             args: chunk.args,
                         };
@@ -403,6 +408,7 @@ export class Agent {
 
                         yield {
                             type: 'tool_result',
+                            toolCallId: chunk.toolCallId,
                             tool: chunk.toolName,
                             result: chunk.result,
                         };
@@ -420,7 +426,7 @@ export class Agent {
                         if (needsUserInput) {
                             // 需要用户输入，暂停循环
                             // 保存到 sessionStore（复用现有架构）
-                            await this.saveAssistantMessage(fullText, thinkingText, toolCalls);
+                            await this.saveAssistantMessage(fullText, toolCalls);
                             // 从 sessionStore 重新加载，确保 this.messages 与 sessionStore 一致
                             await this.reloadMessages();
 
@@ -436,7 +442,7 @@ export class Agent {
                     case 'finish':
                         // 整体完成
                         // 保存到 sessionStore（复用现有架构）
-                        await this.saveAssistantMessage(fullText, thinkingText, toolCalls);
+                        await this.saveAssistantMessage(fullText, toolCalls);
                         // 从 sessionStore 重新加载，确保 this.messages 与 sessionStore 一致
                         await this.reloadMessages();
 
@@ -451,7 +457,7 @@ export class Agent {
 
             // 如果循环结束但没有收到 finish 事件
             // 保存到 sessionStore
-            await this.saveAssistantMessage(fullText, thinkingText, toolCalls);
+            await this.saveAssistantMessage(fullText, toolCalls);
             // 从 sessionStore 重新加载
             await this.reloadMessages();
 
@@ -471,7 +477,7 @@ export class Agent {
         let response = '';
 
         for await (const output of this.run(userInput)) {
-            if (output.type === 'thinking') {
+            if (output.type === 'text' || output.type === 'thinking') {
                 response += output.content;
             } else if (output.type === 'complete') {
                 response = output.message || response;

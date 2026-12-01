@@ -6,21 +6,11 @@ import {SendOutlined, LoadingOutlined, ToolOutlined, RobotOutlined, QuestionCirc
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import {useIsMobile} from '@/hooks/useMediaQuery';
+import {createSseParser} from '@/lib/sse';
+import {applyAgentEvent, createTurnState, type StreamToolCall, type TurnState, type WaitingInput} from '@/lib/chatStream';
 
 const {Text} = Typography;
 const {TextArea} = Input;
-
-interface AgentOutput {
-    type: 'thinking' | 'tool_start' | 'tool_result' | 'complete' | 'waiting_input' | 'error';
-    content?: string;
-    tool?: string;
-    args?: any;
-    result?: any;
-    question?: string;
-    options?: string[];
-    error?: string;
-    message?: string;
-}
 
 interface ChatMessage {
     id: string;
@@ -28,7 +18,7 @@ interface ChatMessage {
     content: string;
     seq?: number;
     process?: {
-        toolCalls: Array<{ tool: string; args?: any; result?: any; success: boolean }>;
+        toolCalls: StreamToolCall[];
         thinking: string;
     };
 }
@@ -39,7 +29,7 @@ interface SessionMessage {
     content: string;
     timestamp: string;
     thinking?: string;
-    toolCalls?: Array<{ tool: string; args?: any; result?: any; success: boolean }>;
+    toolCalls?: StreamToolCall[];
 }
 
 interface ChatProps {
@@ -66,12 +56,10 @@ export default function Chat({
     const [messages, setMessages] = useState<ChatMessage[]>([]);
     const [input, setInput] = useState('');
     const [isLoading, setIsLoading] = useState(false);
-    const [waitingInput, setWaitingInput] = useState<{ question: string; options: string[] } | null>(null);
+    const [waitingInput, setWaitingInput] = useState<WaitingInput | null>(null);
     const [currentSessionId, setCurrentSessionId] = useState<string | undefined>(sessionId);
 
-    const [streamThinking, setStreamThinking] = useState('');
-    const [streamToolCalls, setStreamToolCalls] = useState<Array<{ tool: string; args?: any; result?: any; success: boolean }>>([]);
-    const [streamFinalContent, setStreamFinalContent] = useState('');
+    const [streamTurn, setStreamTurn] = useState<TurnState>(() => createTurnState());
 
     const messagesContainerRef = useRef<HTMLDivElement>(null);
     const abortControllerRef = useRef<AbortController | null>(null);
@@ -86,9 +74,7 @@ export default function Chat({
                 abortControllerRef.current.abort();
                 abortControllerRef.current = null;
             }
-            setStreamThinking('');
-            setStreamToolCalls([]);
-            setStreamFinalContent('');
+            setStreamTurn(createTurnState());
             setWaitingInput(null);
             setIsLoading(false);
             setCurrentSessionId(sessionId);
@@ -132,7 +118,7 @@ export default function Chat({
         if (messagesContainerRef.current) {
             messagesContainerRef.current.scrollTop = messagesContainerRef.current.scrollHeight;
         }
-    }, [messages, streamThinking, streamToolCalls, streamFinalContent, waitingInput]);
+    }, [messages, streamTurn, waitingInput]);
 
     const sendMessage = useCallback(async (messageText: string) => {
         if (!messageText.trim() || isLoading) return;
@@ -147,12 +133,8 @@ export default function Chat({
         setIsLoading(true);
         setWaitingInput(null);
 
-        let currentThinking = '';
-        const currentToolCalls: Array<{ tool: string; args?: any; result?: any; success: boolean }> = [];
-        let finalContent = '';
-        setStreamThinking('');
-        setStreamToolCalls([]);
-        setStreamFinalContent('');
+        let turn = createTurnState();
+        setStreamTurn(turn);
 
         const abortController = new AbortController();
         abortControllerRef.current = abortController;
@@ -182,7 +164,26 @@ export default function Chat({
             const reader = response.body?.getReader();
             if (!reader) throw new Error('无法读取响应流');
 
-            const decoder = new TextDecoder();
+            const parser = createSseParser();
+
+            const consume = (payloads: string[]) => {
+                for (const payload of payloads) {
+                    if (payload === '[DONE]') continue;
+                    let event: unknown;
+                    try {
+                        event = JSON.parse(payload);
+                    } catch (parseError) {
+                        // 事件切分已由解析器负责，走到这里只可能是服务端发出了脏数据
+                        console.warn('流式数据解析失败:', payload, parseError);
+                        continue;
+                    }
+                    turn = applyAgentEvent(turn, event);
+                    const eventType = (event as { type?: string } | null)?.type;
+                    if (eventType === 'waiting_input') setWaitingInput(turn.waiting);
+                    if (eventType === 'error') message.error(turn.error || '发生错误');
+                }
+                setStreamTurn(turn);
+            };
 
             while (true) {
                 if (abortController.signal.aborted) {
@@ -191,55 +192,13 @@ export default function Chat({
                 }
                 const {done, value} = await reader.read();
                 if (done) break;
-
-                const chunk = decoder.decode(value);
-                const lines = chunk.split('\n');
-
-                for (const line of lines) {
-                    if (!line.startsWith('data: ')) continue;
-                    const data = line.slice(6);
-                    if (data === '[DONE]') continue;
-                    try {
-                        const output: AgentOutput = JSON.parse(data);
-                        switch (output.type) {
-                            case 'thinking':
-                                currentThinking += output.content || '';
-                                setStreamThinking(currentThinking);
-                                break;
-                            case 'tool_start':
-                                currentToolCalls.push({tool: output.tool || '', args: output.args, success: false});
-                                setStreamToolCalls([...currentToolCalls]);
-                                break;
-                            case 'tool_result':
-                                const lastIndex = currentToolCalls.length - 1;
-                                if (lastIndex >= 0) {
-                                    currentToolCalls[lastIndex].success = output.result?.success !== false;
-                                    currentToolCalls[lastIndex].result = output.result;
-                                    setStreamToolCalls([...currentToolCalls]);
-                                }
-                                break;
-                            case 'complete':
-                                finalContent = output.message || output.content || '';
-                                setStreamFinalContent(finalContent);
-                                break;
-                            case 'waiting_input':
-                                const opts = Array.isArray(output.options) ? output.options : [];
-                                if (opts.length > 0) setWaitingInput({question: output.question || '请选择', options: opts});
-                                break;
-                            case 'error':
-                                message.error(output.error || '发生错误');
-                                break;
-                        }
-                    } catch (parseError) {
-                        // 忽略解析错误（可能是不完整的 JSON 行）
-                        if (data.length > 2) { // 只记录非空行的错误
-                            console.warn('流式数据解析失败:', data, parseError);
-                        }
-                    }
-                }
+                if (value) consume(parser.push(value));
             }
+            consume(parser.flush());
 
             if (abortController.signal.aborted) return;
+
+            const finalContent = turn.answer;
 
             if (!currentSessionId) {
                 const sessionsResponse = await fetch('/api/sessions');
@@ -250,8 +209,7 @@ export default function Chat({
                     const assistantSessionMessage: SessionMessage = {
                         seq: 1, role: 'assistant', content: finalContent,
                         timestamp: new Date().toISOString(),
-                        thinking: currentThinking || undefined,
-                        toolCalls: currentToolCalls.length > 0 ? currentToolCalls : undefined,
+                        toolCalls: turn.toolCalls.length > 0 ? turn.toolCalls : undefined,
                     };
                     const userSessionMessage: SessionMessage = {
                         seq: 0, role: 'user', content: messageText, timestamp: new Date().toISOString(),
@@ -264,14 +222,14 @@ export default function Chat({
                 id: generateMessageId(),
                 role: 'assistant',
                 content: finalContent,
-                process: currentToolCalls.length > 0 || currentThinking ? {
-                    toolCalls: currentToolCalls, thinking: currentThinking,
+                // process.thinking 留空：兼容路径收到的 thinking 就是正文的副本，
+                // 一起留着会让同一段文字在「思考」块和气泡里出现两次
+                process: turn.toolCalls.length > 0 ? {
+                    toolCalls: turn.toolCalls, thinking: '',
                 } : undefined,
             };
             setMessages(prev => [...prev, assistantMessage]);
-            setStreamThinking('');
-            setStreamToolCalls([]);
-            setStreamFinalContent('');
+            setStreamTurn(createTurnState());
 
         } catch (error: any) {
             if (error.name === 'AbortError') return;
@@ -304,9 +262,7 @@ export default function Chat({
             abortControllerRef.current = null;
         }
         setIsLoading(false);
-        setStreamThinking('');
-        setStreamToolCalls([]);
-        setStreamFinalContent('');
+        setStreamTurn(createTurnState());
         setWaitingInput(null);
     };
 
@@ -427,8 +383,8 @@ export default function Chat({
     // ─── 流式输出 ───
     const renderStreaming = () => {
         if (!isLoading) return null;
-        const toolCalls = streamToolCalls || [];
-        const hasContent = streamThinking || toolCalls.length > 0 || streamFinalContent;
+        const {answer, toolCalls} = streamTurn;
+        const hasContent = answer || toolCalls.length > 0;
         if (!hasContent) {
             return (
                 <div className="msg-enter" style={{marginBottom: 20, display: 'flex', gap: 10, alignItems: 'flex-start'}}>
@@ -464,7 +420,7 @@ export default function Chat({
                 </div>
 
                 <div style={{flex: 1, maxWidth: '82%'}}>
-                    {(streamThinking || toolCalls.length > 0) && (
+                    {toolCalls.length > 0 && (
                         <Collapse
                             size="small"
                             defaultActiveKey={['1']}
@@ -482,18 +438,6 @@ export default function Chat({
                                 ),
                                 children: (
                                     <div style={{fontSize: 12}}>
-                                        {streamThinking && (
-                                            <div style={{marginBottom: 8}}>
-                                                <div style={{color: 'var(--text-muted)', marginBottom: 4, fontSize: 11, textTransform: 'uppercase', letterSpacing: 1}}>思考</div>
-                                                <div style={{
-                                                    padding: 10, borderRadius: 'var(--radius-sm)',
-                                                    background: 'rgba(245,158,11,0.08)', border: '1px solid rgba(245,158,11,0.15)',
-                                                    whiteSpace: 'pre-wrap', color: '#fbbf24',
-                                                }}>
-                                                    {streamThinking}
-                                                </div>
-                                            </div>
-                                        )}
                                         {toolCalls.map((tc, i) => (
                                             <div key={i} style={{
                                                 marginBottom: 6, padding: 10, borderRadius: 'var(--radius-sm)',
@@ -526,13 +470,13 @@ export default function Chat({
                         />
                     )}
 
-                    {streamFinalContent && (
+                    {answer && (
                         <div style={{
                             padding: '14px 18px', background: 'var(--bg-surface)',
                             border: '1px solid var(--border-subtle)',
                             borderRadius: '4px var(--radius-lg) var(--radius-lg) var(--radius-lg)',
                         }}>
-                            <div className="markdown-content">{renderMarkdown(streamFinalContent)}</div>
+                            <div className="markdown-content">{renderMarkdown(answer)}</div>
                         </div>
                     )}
                 </div>
@@ -655,8 +599,8 @@ export default function Chat({
 
                 {renderStreaming()}
 
-                {/* 选项卡片 */}
-                {waitingInput && Array.isArray(waitingInput.options) && waitingInput.options.length > 0 && (
+                {/* 选项卡片：options 为空时也要出现，否则 ask_user 就是一次静默 */}
+                {waitingInput && (
                     <div className="msg-enter" style={{
                         padding: 18,
                         background: 'rgba(99,102,241,0.06)',
@@ -673,26 +617,28 @@ export default function Chat({
                                 <div className="markdown-content">{renderMarkdown(waitingInput.question)}</div>
                             </div>
                         )}
-                        <div style={{display: 'flex', flexDirection: 'column', gap: 8}}>
-                            {waitingInput.options.map((opt, i) => (
-                                <Button
-                                    key={`option-${i}`}
-                                    onClick={() => {
-                                        setWaitingInput(null);
-                                        sendMessage(opt);
-                                    }}
-                                    style={{
-                                        textAlign: 'left', height: 'auto', whiteSpace: 'normal', padding: '10px 14px',
-                                        background: 'var(--bg-surface)',
-                                        border: '1px solid var(--border-default)',
-                                        color: 'var(--text-primary)',
-                                        borderRadius: 'var(--radius-md)',
-                                    }}
-                                >
-                                    {opt}
-                                </Button>
-                            ))}
-                        </div>
+                        {waitingInput.options.length > 0 && (
+                            <div style={{display: 'flex', flexDirection: 'column', gap: 8}}>
+                                {waitingInput.options.map((opt, i) => (
+                                    <Button
+                                        key={`option-${i}`}
+                                        onClick={() => {
+                                            setWaitingInput(null);
+                                            sendMessage(opt);
+                                        }}
+                                        style={{
+                                            textAlign: 'left', height: 'auto', whiteSpace: 'normal', padding: '10px 14px',
+                                            background: 'var(--bg-surface)',
+                                            border: '1px solid var(--border-default)',
+                                            color: 'var(--text-primary)',
+                                            borderRadius: 'var(--radius-md)',
+                                        }}
+                                    >
+                                        {opt}
+                                    </Button>
+                                ))}
+                            </div>
+                        )}
                         <Text style={{fontSize: 12, color: 'var(--text-muted)', display: 'block', marginTop: 10}}>
                             也可直接输入自定义回复
                         </Text>
