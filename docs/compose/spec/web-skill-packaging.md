@@ -20,7 +20,8 @@ source: main
 - 探针：只含 `.agents` 的临时目录作为 cwd → 仍加载 `mijia-automation`，证明运行阶段只要有 `/app/.agents` 就够
 - 两个 workflow YAML 用 `yaml` 包解析 → PASS，`paths` 列表含新增项
 - 独立 review（general 子代理两轮）：无 critical；第一轮 1 项 major（发布 workflow `paths` 漏 `.agents/**`）已修并复查通过
-- **未验证**：`docker build` 本机跑不了（无 docker / podman，WSL Ubuntu 内也无 docker），镜像内容与运行时加载只能靠 CI 与用户侧确认
+- 推 `main` 到 fork（`358fa1e`）后 CI 实构建：`Docker Images (Web)` 成功，日志含 `#17 [stage-1 8/9] COPY --from=build --chown=node:node /app/.agents ./.agents`，导出 manifest `sha256:69bbb3f7…` 与 Docker Hub 上 `0.1.5` / `latest` 的 digest 一致（2026-12-08T10:46Z 推送）；`Docker Images (MCP)` 同批成功，也是 `0.1.5`
+- 同批 `CI` 运行结论为 failure，但属既存问题：三个 `macos-latest` job 为 `cancelled`，与改动前 `95c06bc` 那次运行的签名完全相同（`PRE-EXISTING: ci-macos-cancelled`），其余 job 全 success
 
 ## [S1] Problem
 
