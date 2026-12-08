@@ -13,6 +13,7 @@ on:
       - '.github/workflows/docker-images-mcp.yml'
       - 'scripts/next-image-version.mjs'
       - 'Dockerfile'
+      - '.dockerignore'
       - 'tsconfig.mcp.json'
       - 'src/core/**'
       - 'src/mcp/**'
