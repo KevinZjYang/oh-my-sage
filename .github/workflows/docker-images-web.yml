@@ -13,6 +13,9 @@ on:
       - '.github/workflows/docker-images-web.yml'
       - 'scripts/next-image-version.mjs'
       - 'deploy/Dockerfile.web'
+      # 规则 Skill 随镜像分发，skill 内容变化也必须重建镜像（见 docs/compose/spec/web-skill-packaging.md）
+      - '.agents/**'
+      - '.dockerignore'
       - 'next.config.js'
       - 'src/app/**'
       - 'src/components/**'
