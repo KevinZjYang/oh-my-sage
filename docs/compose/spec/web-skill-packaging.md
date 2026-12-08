@@ -2,7 +2,7 @@
 feature: web-skill-packaging
 status: delivered
 updated: 2026-12-02
-source: chore/web-skill-package
+source: main
 ---
 
 # 网页版镜像缺少规则 Skill
