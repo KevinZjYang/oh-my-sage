@@ -31,6 +31,8 @@ COPY --from=build --chown=node:node /app/node_modules ./node_modules
 COPY --from=build --chown=node:node /app/.next ./.next
 COPY --from=build --chown=node:node /app/next.config.js ./next.config.js
 COPY --from=build --chown=node:node /app/public ./public
+# 规则 Skill：Skill loader 从 process.cwd()/.agents/skills 读取，缺了它 AI 建规则没有指导
+COPY --from=build --chown=node:node /app/.agents ./.agents
 
 # 会话存储目录（SessionStore 写 process.cwd()/.sessionstore），compose 里挂卷持久化
 RUN mkdir -p .sessionstore && chown -R node:node /app

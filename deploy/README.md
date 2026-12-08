@@ -92,6 +92,8 @@ curl -s http://<服务器 IP>:3790/healthz   # {"ok":true,...} 即启动成功
 
 网页版的会话历史落在命名卷 `oh-my-sage-web-session`（挂到 `/app/.sessionstore`），容器以 `node` 用户运行，因此该卷的属主必须是 `node`。新卷由当前镜像创建时属主自动正确；从更早的镜像升级过来的部署如果聊天气泡提示"发送失败"，见「排障」里的会话目录条目。
 
+网页版镜像已内置 `mijia-automation` 规则 Skill（镜像里的 `/app/.agents/skills/`，由 `deploy/Dockerfile.web` 拷入），用镜像部署时**不需要**再执行 `skills add`——那条命令只针对 MCP 模式，因为 MCP 服务端不读 Skill，由客户端侧装上给 AI 用。
+
 需要替换的值（在 `deploy/docker-compose.yml` 中）：
 
 | 值 | 说明 |
